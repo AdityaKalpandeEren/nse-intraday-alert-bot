@@ -41,3 +41,15 @@ BREAKOUT_MIN_PCT_FROM_OPEN = 0.0     # must be a green day (close >= open) to qu
 # --- Runtime ---
 POLL_SECONDS = 60                # how often the loop checks for new candles
 SKIP_FIRST_MINUTES = 15          # ignore signals in first 15 min after market open
+
+# --- Paper trading (main.py only - see paper_trading/tracker.py) ---
+# When on, every signal main.py generates also opens a virtual position
+# that gets tracked forward (filled on the next candle's open, closed on
+# target/stop/EOD) into paper_trades.db, so you can run
+# `python -m paper_trading.generate_report` to see real accuracy without
+# risking money. Needs main.py running continuously - see that module's
+# docstring for why.
+PAPER_TRADING_ENABLED = os.getenv("PAPER_TRADING_ENABLED", "true").lower() == "true"
+
+MARKET_CLOSE_HOUR = 15
+MARKET_CLOSE_MINUTE = 30

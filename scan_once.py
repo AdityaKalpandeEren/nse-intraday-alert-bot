@@ -23,7 +23,7 @@ import config
 from data.instruments import get_instrument_key
 from data.upstox_client import get_intraday_candles, get_bulk_ohlc
 from strategy.prefilter import find_near_breakout
-from strategy.screener import check_signal, check_vwap_retest, evaluate
+from strategy.screener import check_signal, check_vwap_retest, check_vwap_broad_TEST, evaluate
 from alerts.telegram_bot import send_alert, format_signal_message, format_retest_message
 
 IST = ZoneInfo("Asia/Kolkata")
@@ -104,11 +104,17 @@ def main():
                 send_alert(message)
                 print(f">>> EMA-CROSS ALERT SENT: {symbol}")
 
-            retest = check_vwap_retest(symbol, df)
+            # retest = check_vwap_retest(symbol, df)
+            # if retest:
+            #     message = format_retest_message(retest)
+            #     send_alert(message)
+            #     print(f">>> VWAP-RETEST ALERT SENT: {symbol} ({retest.aggressor})")
+
+            retest = check_vwap_broad_TEST(symbol, df)
             if retest:
                 message = format_retest_message(retest)
                 send_alert(message)
-                print(f">>> VWAP-RETEST ALERT SENT: {symbol} ({retest.aggressor})")
+                print(f">>> [TEST] BROAD VWAP ALERT SENT: {symbol} ({retest.aggressor})")
         except Exception as e:
             print(f"Error processing {symbol}: {e}")
 
