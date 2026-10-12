@@ -492,3 +492,94 @@ jobs:
           gh cache list --repo "$GITHUB_REPOSITORY" --key nse-lcr- --sort created_at --order desc --limit 100 \
             --json id,key --jq '.[] | select(.key | startswith("nse-lcr-")) | .id' \
             | tail -n +11 | head -n 40 | xargs -r -n1 gh cache delete --repo "$GITHUB_REPOSITORY" || true
+
+  # AlgoPulse Android app data: every run publishes ONE compact JSON of all
+  # paper-trading systems (research strategies, V3.3, V5, SCR, LCR) as the
+  # asset of the `dashboard-data` release, which the app downloads (public URL,
+  # no token in the phone). dashboard/export.py `plan` restores only the state
+  # caches that changed since the last publish (exact keys, the jobs' own path
+  # lists - NSE V5's ~180 MB cache only once a day); `build` carries the rest
+  # over. Read-only for the trading jobs: it never saves a cache. Its own
+  # failure never fails the run.
+  dashboard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    continue-on-error: true
+    permissions:
+      contents: write     # upload the release asset
+      actions: read       # list caches + recent runs (health section)
+    concurrency:
+      group: nse-dashboard
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: dashboard
+
+      - name: Plan (changed state caches + run health)
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          curl -sfL -o prev.json.gz "https://github.com/$GITHUB_REPOSITORY/releases/download/dashboard-data/dashboard.json.gz" || rm -f prev.json.gz
+          python3 dashboard/export.py plan --market NSE --prev prev.json.gz --health-out health.json >> "$GITHUB_OUTPUT"
+
+      - name: Restore research paper-trading state
+        if: steps.plan.outputs.research != ''
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            live_state
+            backtest/ml/cache
+          key: ${{ steps.plan.outputs.research }}
+
+      - name: Restore V3.3 state
+        if: steps.plan.outputs.nse_v33 != ''
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            live_state/v33
+            backtest/cache
+            backtest/ml/cache
+          key: ${{ steps.plan.outputs.nse_v33 }}
+
+      - name: Restore V5 state
+        if: steps.plan.outputs.nse_v5 != ''
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            live_state/v5
+            swing/cache
+          key: ${{ steps.plan.outputs.nse_v5 }}
+
+      - name: Restore NSE SCR state
+        if: steps.plan.outputs.nse_scr != ''
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            live_state/nse_scr
+            nse_scr/cache/caps_*.json
+            backtest/cache/candles/1d
+          key: ${{ steps.plan.outputs.nse_scr }}
+
+      - name: Restore NSE LCR state
+        if: steps.plan.outputs.nse_lcr != ''
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            live_state/nse_lcr
+            nse_lcr/cache/universe_*.json
+            backtest/cache/candles/1d
+          key: ${{ steps.plan.outputs.nse_lcr }}
+
+      - name: Build + publish dashboard.json.gz
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCES: ${{ steps.plan.outputs.sources }}
+        run: |
+          python3 dashboard/export.py build --market NSE --root . --prev prev.json.gz \
+            --sources "$SOURCES" --health health.json --out dashboard.json.gz
+          gh release view dashboard-data --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
+            gh release create dashboard-data --repo "$GITHUB_REPOSITORY" --prerelease --title "AlgoPulse app data" \
+              --notes "Machine-written by the dashboard job every run: dashboard.json.gz for the AlgoPulse Android app. Not a software release."
+          gh release upload dashboard-data dashboard.json.gz --repo "$GITHUB_REPOSITORY" --clobber
