@@ -15,6 +15,11 @@ on:
       timezone: "Asia/Kolkata"
 
   workflow_dispatch:
+    inputs:
+      allow_fresh_state:
+        description: "Restart a book from EMPTY state even though its cache is lost (normally false)"
+        type: boolean
+        default: false
 
 # Concurrency is per JOB (not per workflow run), so the V3.3 job's slow
 # 9:45 pick never holds up the 2-minute scans.
@@ -47,6 +52,12 @@ jobs:
       # Paper-trading state + L_ML_META_V2's market-data cache survive
       # between runs: restore the newest, save a new one at the end (a cache
       # key can't be overwritten, hence the per-run key).
+      - name: State guard (nse-live-state-)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ALLOW_FRESH_STATE: ${{ inputs.allow_fresh_state || 'false' }}
+        run: bash .github/scripts/state_guard.sh nse-live-state- nse-paper-trading-
+
       - name: Restore paper-trading state
         uses: actions/cache/restore@v4
         with:
@@ -120,6 +131,9 @@ jobs:
   # then 2% stop checks; first run after 15:15 squares off + day report.
   v33:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read       # state guard lists this job's caches
     timeout-minutes: 60
     # One V3.3 step at a time; while the pick runs, later triggers queue
     # (GitHub keeps only the newest waiting one and cancels older waiting ones).
@@ -152,6 +166,13 @@ jobs:
 
       # V3.3 state + its history / NSE-archive / earnings caches (own key
       # prefix: never mixes with the scan's nse-live-state- cache).
+      - name: State guard (nse-v33-)
+        if: steps.win.outputs.run == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ALLOW_FRESH_STATE: ${{ inputs.allow_fresh_state || 'false' }}
+        run: bash .github/scripts/state_guard.sh nse-v33-
+
       - name: Restore V3.3 state + data cache
         if: steps.win.outputs.run == 'true'
         uses: actions/cache/restore@v4
@@ -204,6 +225,9 @@ jobs:
   # or a daily portfolio update. Later triggers the same day exit at once.
   v5:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read       # state guard lists this job's caches
     timeout-minutes: 45
     concurrency:
       group: nse-v5
@@ -254,6 +278,13 @@ jobs:
 
       - if: steps.win.outputs.run == 'true' && steps.today.outputs.skip != 'true'
         run: pip install -r requirements.txt -r v5/requirements-live.txt
+
+      - name: State guard (nse-v5-)
+        if: steps.win.outputs.run == 'true' && steps.today.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ALLOW_FRESH_STATE: ${{ inputs.allow_fresh_state || 'false' }}
+        run: bash .github/scripts/state_guard.sh nse-v5-
 
       - name: Restore V5 state + NSE data cache
         if: steps.win.outputs.run == 'true' && steps.today.outputs.skip != 'true'
@@ -321,6 +352,9 @@ jobs:
   # marker pattern as V5.
   v7:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read       # state guard lists this job's caches
     timeout-minutes: 45
     concurrency:
       group: nse-v7
@@ -392,6 +426,13 @@ jobs:
           restore-keys: |
             nse-v7-data-
 
+      - name: State guard (nse-v7-)
+        if: steps.win.outputs.run == 'true' && steps.today.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ALLOW_FRESH_STATE: ${{ inputs.allow_fresh_state || 'false' }}
+        run: bash .github/scripts/state_guard.sh nse-v7-
+
       - name: Restore V7 state
         if: steps.win.outputs.run == 'true' && steps.today.outputs.skip != 'true'
         uses: actions/cache/restore@v4
@@ -460,6 +501,9 @@ jobs:
   # once-a-day marker pattern as V5 / V7.
   v8:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read       # state guard lists this job's caches
     timeout-minutes: 45
     concurrency:
       group: nse-v8
@@ -530,6 +574,13 @@ jobs:
           key: nse-v8-data-${{ github.run_id }}
           restore-keys: |
             nse-v8-data-
+
+      - name: State guard (nse-v8-)
+        if: steps.win.outputs.run == 'true' && steps.today.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ALLOW_FRESH_STATE: ${{ inputs.allow_fresh_state || 'false' }}
+        run: bash .github/scripts/state_guard.sh nse-v8-
 
       - name: Restore V8 state
         if: steps.win.outputs.run == 'true' && steps.today.outputs.skip != 'true'
@@ -628,6 +679,13 @@ jobs:
       - if: steps.win.outputs.run == 'true'
         run: pip install -r requirements.txt
 
+      - name: State guard (nse-scr-)
+        if: steps.win.outputs.run == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ALLOW_FRESH_STATE: ${{ inputs.allow_fresh_state || 'false' }}
+        run: bash .github/scripts/state_guard.sh nse-scr-
+
       - name: Restore NSE SCR state + daily candles
         if: steps.win.outputs.run == 'true'
         uses: actions/cache/restore@v4
@@ -718,6 +776,13 @@ jobs:
 
       - if: steps.win.outputs.run == 'true'
         run: pip install -r requirements.txt
+
+      - name: State guard (nse-lcr-)
+        if: steps.win.outputs.run == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ALLOW_FRESH_STATE: ${{ inputs.allow_fresh_state || 'false' }}
+        run: bash .github/scripts/state_guard.sh nse-lcr-
 
       - name: Restore NSE LCR state + daily candles
         if: steps.win.outputs.run == 'true'
